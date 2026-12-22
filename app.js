@@ -1,7 +1,7 @@
 const sonderkartenData = [
   {
     name: 'Gestaltenwandler',
-    image: 'Gestaltenwandler.png',
+    image: 'Gestaltenwandler.jpg',
     rules: [
       'Beim Ausspielen entscheidest du: Narr oder Zauberer.',
       'Wird danach exakt wie die gewählte Karte behandelt.',
@@ -12,7 +12,7 @@ const sonderkartenData = [
   },
   {
     name: 'Drache',
-    image: 'Drache.png',
+    image: 'Drache.jpg',
     rules: [
       'Höchste Karte im Spiel — schlägt alles, außer die Fee.',
       'Gewinnt jeden Stich, in dem er liegt (außer gegen Fee).',
@@ -24,7 +24,7 @@ const sonderkartenData = [
   },
   {
     name: 'Fee',
-    image: 'Fee.png',
+    image: 'Fee.jpg',
     rules: [
       'Niedrigste Karte im Spiel — verliert jeden Stich.',
       'Ausnahme: schlägt den Drachen, wenn beide im Stich liegen.',
@@ -36,7 +36,7 @@ const sonderkartenData = [
   },
   {
     name: 'Bombe',
-    image: 'Bombe.png',
+    image: 'Bombe.jpg',
     rules: [
       'Der Stich zählt nicht und gehört niemandem.',
       'Kein Einfluss auf Stichvorhersagen.',
@@ -49,7 +49,7 @@ const sonderkartenData = [
   },
   {
     name: 'Werwolf',
-    image: 'Werwolf.png',
+    image: 'Werwolf.jpg',
     rules: [
       'Zu Beginn der Runde: tausche ihn gegen die aufgedeckte Trumpfkarte.',
       'Bestimme danach selbst eine Trumpffarbe oder „kein Trumpf".',
@@ -61,7 +61,7 @@ const sonderkartenData = [
   },
   {
     name: 'Jongleur',
-    image: 'Jongleur.png',
+    image: 'Jongleur.jpg',
     rules: [
       'Wert: 7,5 (zwischen 7 und 8).',
       'Beim Spielen bestimmst du seine Farbe (auch Trumpf möglich).',
@@ -75,7 +75,7 @@ const sonderkartenData = [
   },
   {
     name: 'Wolke',
-    image: 'Wolke.png',
+    image: 'Wolke.jpg',
     rules: [
       'Wert: 9,75 (zwischen 9 und 10).',
       'Beim Spielen bestimmst du die Farbe.',
@@ -89,7 +89,7 @@ const sonderkartenData = [
   },
   {
     name: 'Vampir',
-    image: 'Vampir.png',
+    image: 'Vampir.jpg',
     rules: [
       'Kopiert die Karte, die zur Trumpfbestimmung aufgedeckt wurde — inkl. all ihrer Effekte.',
       'Liegt ein Werwolf als Trumpfkarte, wird sofort eine neue Karte aufgedeckt (diese wird kopiert).',
@@ -101,7 +101,7 @@ const sonderkartenData = [
   },
   {
     name: 'Hexe',
-    image: 'Hexe.png',
+    image: 'Hexe.jpg',
     rules: [
       'Niedrigerer Wert als Narr und Fee — verliert immer den Stich.',
       'Nach Stichauswertung: lege eine Handkarte in den Stich, nimm eine beliebige Karte daraus auf die Hand.',
@@ -120,7 +120,7 @@ import { createApp, reactive, computed, ref, watch } from 'vue';
 import {
   createGame, saveGames, loadGames, roundCount,
   predictionOrder, forbiddenDealerPrediction, calculateRoundScores,
-  effectiveBombCount, applyCloudAdjustment,
+  effectiveBombCount, applyCloudAdjustment, cloudState,
   loadProfiles, saveProfiles, profileStats,
 } from './logic.js';
 
@@ -131,7 +131,6 @@ const state = reactive({
   profiles: loadProfiles(),
   activeGameId: null,
   currentScreen: 'history',   // 'history' | 'setup' | 'prediction' | 'tricks' | 'grid' | 'results'
-  viewMode: localStorage.getItem('wizard-view-mode') ?? 'focused', // 'focused' | 'grid'
   // Wolke-Picker: welcher Spieler wird gerade ausgewählt?
   cloudPickerOpen: false,
 });
@@ -191,9 +190,11 @@ function setScreen(screen) {
   state.currentScreen = screen;
 }
 
-function setViewMode(mode) {
-  state.viewMode = mode;
-  localStorage.setItem('wizard-view-mode', mode);
+// Bildschirm, auf dem ein Spiel gerade steht (fertige Spiele: Ergebnis, nie wieder Eingabe)
+function focusedScreen(game) {
+  if (game.isCompleted) return 'results';
+  const round = game.rounds.find(r => r.roundNumber === game.currentRoundNumber);
+  return round?.phase === 'trickRecording' ? 'tricks' : 'prediction';
 }
 
 // ─── ProfileFormOverlay ───────────────────────────────────────────────────────
@@ -330,11 +331,7 @@ const HistoryScreen = {
     ));
     function openGame(game) {
       state.activeGameId = game.id;
-      if (game.isCompleted) setScreen('results');
-      else {
-        const round = game.rounds.find(r => r.roundNumber === game.currentRoundNumber);
-        setScreen(round?.phase === 'trickRecording' ? 'tricks' : 'prediction');
-      }
+      setScreen(focusedScreen(game));
     }
     function deleteGame(id) {
       if (!confirm('Spiel löschen?')) return;
@@ -499,6 +496,10 @@ const SetupScreen = {
         .slice(0, 5);
     }
 
+    function onNameBlur(i) {
+      if (focusedIndex.value === i) focusedIndex.value = null;
+    }
+
     function pickSuggestion(i, profile) {
       playerNames.value[i] = profile.name;
       focusedIndex.value = null;
@@ -527,7 +528,7 @@ const SetupScreen = {
     return {
       playerCount, playerNames, mode, selectedRounds, maxRounds, effectiveRounds,
       setPlayerCount, canStart, startGame,
-      focusedIndex, suggestions, pickSuggestion, profileFor,
+      focusedIndex, suggestions, onNameBlur, pickSuggestion, profileFor,
       newProfileIndex, newProfilePrefill, openNewProfile, onProfileSaved,
     };
   },
@@ -552,7 +553,7 @@ const SetupScreen = {
             v-model="playerNames[i]"
             maxlength="20"
             @focus="focusedIndex = i"
-            @blur="setTimeout(() => { if (focusedIndex === i) focusedIndex = null }, 150)"
+            @blur="onNameBlur(i)"
           />
           <button
             v-if="playerNames[i].trim() && !profileFor(i)"
@@ -594,7 +595,7 @@ const SetupScreen = {
       </div>
     </div>
     <div class="sticky-footer" style="display:flex;gap:10px">
-      <button class="btn btn-secondary" style="flex:0 0 80px" @click="$emit('navigate', 'history')">← Zurück</button>
+      <button class="btn btn-secondary" style="flex:0 0 auto;width:auto;white-space:nowrap" @click="$emit('navigate', 'history')">← Zurück</button>
       <button class="btn btn-primary" style="flex:1" :disabled="!canStart" @click="startGame">Spiel starten</button>
     </div>
     <ProfileFormOverlay
@@ -831,7 +832,7 @@ const TricksScreen = {
       if (!game.value || !round.value) return;
       const prediction = round.value.predictions.find(p => p.playerId === playerId);
       if (!prediction) return;
-      const newValue = applyCloudAdjustment(prediction.originalValue, direction, round.value.cardsPerPlayer);
+      const newValue = applyCloudAdjustment(prediction.adjustedValue, direction, round.value.cardsPerPlayer);
       if (newValue === null) { cloudPickerId.value = null; return; }
       const newEvent = { id: crypto.randomUUID(), cardType: 'wolke', playerId, adjustmentDirection: direction };
       const updatedPredictions = round.value.predictions.map(p =>
@@ -855,9 +856,7 @@ const TricksScreen = {
       if (lastCloudIdx === -1) return;
       const removed = events.splice(lastCloudIdx, 1)[0];
       const updatedPredictions = round.value.predictions.map(p =>
-        p.playerId === removed.playerId
-          ? { ...p, adjustedValue: p.originalValue, cloudAdjustment: null }
-          : p
+        p.playerId === removed.playerId ? { ...p, ...cloudState(p.originalValue, p.playerId, events) } : p
       );
       const updatedRound = { ...round.value, predictions: updatedPredictions, specialCardEvents: events };
       updateGame({ ...game.value, rounds: game.value.rounds.map(r => r.roundNumber === updatedRound.roundNumber ? updatedRound : r) });
@@ -989,7 +988,7 @@ const TricksScreen = {
       </div>
     </div>
     <div class="sticky-footer" style="display:flex;gap:10px">
-      <button class="btn btn-secondary" style="flex:0 0 100px" @click="goBackToPrediction">← Ansagen</button>
+      <button class="btn btn-secondary" style="flex:0 0 auto;width:auto;white-space:nowrap" @click="goBackToPrediction">← Ansagen</button>
       <button class="btn btn-primary" style="flex:1" :disabled="!isValid" @click="submitTricks">Runde abschließen</button>
     </div>
   `,
@@ -1162,12 +1161,10 @@ const App = {
       if (!g) return '';
       return `Runde ${g.currentRoundNumber}/${g.selectedRounds}`;
     });
-    function navigate(screen) {
-      setScreen(screen);
-      if (screen === 'grid') setViewMode('grid');
-      if (screen === 'prediction' || screen === 'tricks') setViewMode('focused');
+    function openFocused() {
+      setScreen(focusedScreen(activeGame.value));
     }
-    return { state, activeGame, inGame, roundLabel, navigate, setViewMode, showInfo };
+    return { state, inGame, roundLabel, navigate: setScreen, openFocused, showInfo };
   },
   template: `
     <div class="app-header">
@@ -1176,11 +1173,11 @@ const App = {
         <div v-if="inGame" class="subtitle">{{ roundLabel }}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
-        <button v-if="inGame" class="info-btn" @click="showInfo = true">ℹ️</button>
+        <button v-if="inGame" class="info-btn" aria-label="Zur Startseite" @click="navigate('history')">🏠</button>
+        <button v-if="inGame" class="info-btn" aria-label="Sonderkarten" @click="showInfo = true">ℹ️</button>
         <div v-if="inGame" class="view-toggle">
-          <button :class="{active: state.viewMode === 'focused'}"
-            @click="navigate(activeGame?.rounds.find(r=>r.roundNumber===activeGame.currentRoundNumber)?.phase === 'trickRecording' ? 'tricks' : 'prediction')">📋</button>
-          <button :class="{active: state.viewMode === 'grid'}" @click="navigate('grid')">📊</button>
+          <button :class="{active: state.currentScreen !== 'grid'}" @click="openFocused">📋</button>
+          <button :class="{active: state.currentScreen === 'grid'}" @click="navigate('grid')">📊</button>
         </div>
       </div>
     </div>
