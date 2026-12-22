@@ -8,6 +8,7 @@ import {
   predictionOrder,
   forbiddenDealerPrediction,
   applyCloudAdjustment,
+  cloudState,
   effectiveBombCount,
   cumulativeScore,
   calculateRoundScores,
@@ -75,6 +76,14 @@ test('applyCloudAdjustment: decrease', () => {
 test('applyCloudAdjustment: out of bounds returns null', () => {
   assert.equal(applyCloudAdjustment(0, 'decrease', 5), null);
   assert.equal(applyCloudAdjustment(5, 'increase', 5), null);
+});
+
+test('cloudState: clouds add up per player', () => {
+  const cloud = (playerId, adjustmentDirection) => ({ cardType: 'wolke', playerId, adjustmentDirection });
+  const up = { direction: 'increase' };
+  assert.deepEqual(cloudState(1, 'p1', []), { adjustedValue: 1, cloudAdjustment: null });
+  assert.deepEqual(cloudState(1, 'p1', [cloud('p1', 'increase'), cloud('p2', 'decrease')]), { adjustedValue: 2, cloudAdjustment: up });
+  assert.deepEqual(cloudState(1, 'p1', [cloud('p1', 'increase'), cloud('p1', 'increase')]), { adjustedValue: 3, cloudAdjustment: up });
 });
 
 test('effectiveBombCount', () => {

@@ -35,6 +35,17 @@ export function applyCloudAdjustment(originalValue, direction, cardsPerPlayer) {
   return proposed;
 }
 
+// Ansage eines Spielers nach allen Wolken-Ereignissen der Runde (mehrere Wolken summieren sich)
+export function cloudState(originalValue, playerId, specialCardEvents) {
+  const clouds = specialCardEvents.filter(e => e.cardType === 'wolke' && e.playerId === playerId);
+  const delta = clouds.reduce((sum, e) => sum + (e.adjustmentDirection === 'increase' ? 1 : -1), 0);
+  const last = clouds.at(-1);
+  return {
+    adjustedValue: originalValue + delta,
+    cloudAdjustment: last ? { direction: last.adjustmentDirection } : null,
+  };
+}
+
 export function effectiveBombCount(specialCardEvents) {
   return specialCardEvents.filter(e => e.cardType === 'bombe').length;
 }
